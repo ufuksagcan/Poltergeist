@@ -47,6 +47,8 @@ from model import NetV2  # noqa: E402
 
 PARAMS = ("teff", "logg", "fe_h")
 warnings.filterwarnings("ignore", message="The given NumPy array is not writable")
+warnings.filterwarnings("ignore", message="Mean of empty slice")
+warnings.filterwarnings("ignore", message="Degrees of freedom <= 0")
 
 
 def arguments(argv=None):
