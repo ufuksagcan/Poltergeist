@@ -34,6 +34,7 @@ import math
 import os
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from model import NetV2  # noqa: E402
 
 PARAMS = ("teff", "logg", "fe_h")
+warnings.filterwarnings("ignore", message="The given NumPy array is not writable")
 
 
 def arguments(argv=None):
