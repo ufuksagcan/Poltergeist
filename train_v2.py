@@ -179,15 +179,18 @@ def features(F, E, noise=0.0):
 # ---------------------------------------------------------------- egitim
 class Wrapped(nn.Module):
     """Ag + kaynak basina kayma ve belirsizlik payi (referans kaynak icin sifir)."""
-    def __init__(self, net, n_src, n_out):
+    def __init__(self, net, n_src, n_out, ref_has=None):
         super().__init__()
         self.net = net
+        # referans kaynakta hic etiketi olmayan cikti (ornek: yalniz APOGEE'de olan s_fe) icin kayma tanimsiz: kapali
+        self.register_buffer("acik", torch.ones(n_out) if ref_has is None else torch.as_tensor(ref_has).float())
         self.off = nn.Parameter(torch.zeros(n_src, n_out))
         self.lvo = nn.Parameter(torch.zeros(n_src, n_out))
 
     def forward(self, x, src):
         m, lv = self.net(x)
         mask = (src > 0).float().unsqueeze(1)  # 0 = referans
+        mask = mask * self.acik
         return m + self.off[src] * mask, lv + self.lvo[src] * mask
 
 
@@ -209,7 +212,7 @@ def train_one(seed, D, args, out, log):
     torch.manual_seed(seed)
     np.random.seed(seed)
     net = NetV2(D["n_out"], genislik=args.genislik, blok=args.blok, drop=args.dropout)
-    model = Wrapped(net, D["n_src"], D["n_out"]).to(dev)
+    model = Wrapped(net, D["n_src"], D["n_out"], D["ref_has"]).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
     itr, iva = D["itr"], D["iva"]
     steps = args.epoch * math.ceil(len(itr) / args.batch)
@@ -333,7 +336,10 @@ def main(argv=None):
     t = lambda a: torch.as_tensor(a, device=dev)  # noqa: E731
     D = dict(dev=dev, amp=amp, F=t(F), E=t(E), row=t(row), src=t(src), Y=t(Ys.astype(np.float32)),
              M=t(M.astype(np.float32)), E2=t(E2.astype(np.float32)), n_out=len(targets), n_src=len(srcs),
-             itr=np.where(tr)[0], iva=np.where(va)[0])
+             itr=np.where(tr)[0], iva=np.where(va)[0], ref_has=M[ref_tr].any(0))
+    if not D["ref_has"].all():
+        log(f"referans kaynakta etiketi olmayan cikti (diger kaynagin olceginde): "
+            f"{', '.join(c for c, h in zip(targets, D['ref_has']) if not h)}")
     used = np.unique(row[tr])
     X0 = features(D["F"][t(used)], D["E"][t(used)])
     D["xmu"], D["xsd"] = X0.mean((0, 2), keepdim=True), X0.std((0, 2), keepdim=True) + 1e-6
@@ -344,7 +350,8 @@ def main(argv=None):
     for seed in args.tohum:
         model = train_one(seed, D, args, out, log)
         members.append({k[4:]: v.cpu() for k, v in model.state_dict().items() if k.startswith("net.")})
-        offsets.append(dict(ofset=(model.off.detach().cpu().numpy() * sd).tolist(),
+        acik = model.acik.cpu().numpy()
+        offsets.append(dict(ofset=(model.off.detach().cpu().numpy() * acik * sd).tolist(),
                             logvar_payi=model.lvo.detach().cpu().numpy().tolist()))
         torch.save(dict(state=members[-1], targets=targets, mu=mu.tolist(), sd=sd.tolist(),
                         xmu=D["xmu"].squeeze().tolist(), xsd=D["xsd"].squeeze().tolist(), mimari=mimari),
@@ -371,25 +378,32 @@ def main(argv=None):
     off_mean = np.mean([np.asarray(o["ofset"]) for o in offsets], 0)
     P_cmp = P + off_mean[src[ite]] * (src[ite] > 0)[:, None]
 
-    rows = []
-    for j, c in enumerate(targets):
-        m = M[ite, j]
-        if m.sum() < 20:
-            continue
-        y, p, u = Y[ite, j][m], P_cmp[m, j], U[m, j]
-        r = p - y
-        tol = 100.0 if c == "teff" else 0.1
-        e = Ev[ite, j][m]
-        z = r / np.sqrt(u ** 2 + e ** 2)
-        rows.append(dict(cikti=c, test_yildiz=int(m.sum()), sapma=float(np.median(r)), sacilma=robust_sd(r),
-                         rmse=float(np.sqrt(np.mean(r ** 2))),
-                         taban_sacilma=robust_sd(y - np.nanmean(Y[tr, j])),
-                         etiket_hata=float(np.median(e)) if e.any() else np.nan,
-                         tahmin_sigma=float(np.median(u)),
-                         z_sacilma=robust_sd(z),  # ~1 ise belirsizlikler dogru
-                         tolerans=tol, tolerans_ici_yuzde=float(100 * np.mean(np.abs(r) < tol)),
-                         tolerans2_ici_yuzde=float(100 * np.mean(np.abs(r) < 2 * tol)),
-                         korelasyon=float(np.corrcoef(y, p)[0, 1]) if np.std(p) > 0 else np.nan))
+    def table(sel):
+        rows = []
+        for j, c in enumerate(targets):
+            m = M[ite, j] & sel
+            if m.sum() < 20:
+                continue
+            y, p, u = Y[ite, j][m], P_cmp[m, j], U[m, j]
+            r = p - y
+            tol = 100.0 if c == "teff" else 0.1
+            e = Ev[ite, j][m]
+            z = r / np.sqrt(u ** 2 + e ** 2)
+            rows.append(dict(cikti=c, test_yildiz=int(m.sum()), sapma=float(np.median(r)), sacilma=robust_sd(r),
+                             rmse=float(np.sqrt(np.mean(r ** 2))),
+                             taban_sacilma=robust_sd(y - np.nanmean(Y[tr, j])),
+                             etiket_hata=float(np.median(e)) if e.any() else np.nan,
+                             tahmin_sigma=float(np.median(u)),
+                             z_sacilma=robust_sd(z),  # ~1 ise belirsizlikler dogru
+                             tolerans=tol, tolerans_ici_yuzde=float(100 * np.mean(np.abs(r) < tol)),
+                             tolerans2_ici_yuzde=float(100 * np.mean(np.abs(r) < 2 * tol)),
+                             korelasyon=float(np.corrcoef(y, p)[0, 1]) if np.std(p) > 0 else np.nan))
+        return pd.DataFrame(rows)
+
+    rows = table(np.ones(len(ite), bool))
+    if len(srcs) > 1:  # kaynak bazli tablo
+        per = [table(src[ite] == k).assign(kaynak=s_) for k, s_ in enumerate(srcs)]
+        pd.concat(per, ignore_index=True).to_csv(out / "test_sonuclari_kaynak.csv", index=False)
     res = pd.DataFrame(rows)
     res.to_csv(out / "test_sonuclari.csv", index=False)
     pd.set_option("display.width", 220)
