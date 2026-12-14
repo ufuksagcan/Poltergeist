@@ -83,7 +83,11 @@ def load_data(dirs, out, max_n=0):
     labs, sps = [], []
     for d in dirs:
         d = Path(d)
-        lab = pd.read_parquet(d / "etiketler.parquet")
+        parts = [d / "etiketler.parquet"] if (d / "etiketler.parquet").exists() else \
+            sorted(d.glob("etiketler_*.parquet"))  # parcali kopya (etiketler_0.parquet, _1, ...)
+        if not parts:
+            raise SystemExit(f"etiketler.parquet yok: {d}")
+        lab = pd.concat([pd.read_parquet(p) for p in parts], ignore_index=True)
         if "xp_var" in lab:
             lab = lab[lab.xp_var.astype(bool)]
         if "kaynak" not in lab:
