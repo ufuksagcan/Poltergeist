@@ -2,11 +2,11 @@
 
 <p align="center">
   Reads a star's chemistry from its Gaia spectrum: temperature, surface gravity, metallicity and 30 element abundances, each with its own uncertainty.<br>
-  One of the three models of <b><a href="https://github.com/ufuksagcan927-star/LichSpec">LichSpec</a></b>.
+  One of the three models of <b><a href="https://github.com/ufuksagcan/LichSpec">LichSpec</a></b>.
 </p>
 
 <p align="center">
-  <a href="https://ufuksagcan927-star.github.io/LichSpec/">LichSpec sky explorer</a> ·
+  <a href="https://ufuksagcan.github.io/LichSpec/">LichSpec sky explorer</a> ·
   <a href="LICENSE">MIT licence</a>
 </p>
 
@@ -14,8 +14,8 @@
 
 LichSpec takes its names from the pulsar **Lich (PSR B1257+12)**, the first star found to host planets.
 **Poltergeist** is its middle planet, PSR B1257+12 b (0.36 AU, 66 days). Its siblings are
-[Phobetor](https://github.com/ufuksagcan927-star/Phobetor) (finds and classifies objects in images) and
-[Draugr](https://github.com/ufuksagcan927-star/Draugr) (explains the results in plain language).
+[Phobetor](https://github.com/ufuksagcan/Phobetor) (finds and classifies objects in images) and
+[Draugr](https://github.com/ufuksagcan/Draugr) (explains the results in plain language).
 
 **Input:** a Gaia DR3 XP spectrum, 336–1020 nm in 2 nm steps (343 points), with its errors. Gaia measured one for
 about 220 million stars, so Poltergeist can be applied to all of them.
@@ -93,7 +93,7 @@ expected for the spectral class. Running the trained model in the browser (ONNX,
 
 ## Trained model
 
-Release [`v1`](https://github.com/ufuksagcan927-star/Poltergeist/releases/tag/v1): `poltergeist_v1.pt` (PyTorch, 6 MB),
+Release [`v1`](https://github.com/ufuksagcan/Poltergeist/releases/tag/v1): `poltergeist_v1.pt` (PyTorch, 6 MB),
 `poltergeist_v1.onnx` + `.json` (browser / onnxruntime; matches PyTorch to 4e-6) and the test table.
 
 ## Repository
