@@ -86,7 +86,7 @@ python train.py --data <out> --out runs/v1   # about 2 minutes on a laptop GPU (
 
 The bulk files are streamed, not stored: only the rows of GALAH stars are kept.
 
-## v2 training (in progress)
+## v2 training
 
 `train_v2.py` trains the next version on the same data format: a deeper residual 1-D CNN with channel attention
 (`model.NetV2`, 6–16 M parameters), several label sources at once (GALAH, APOGEE: a `kaynak` column, with a learned
@@ -102,6 +102,20 @@ python data/sahte_veri.py /tmp/fake 6000        # fake data to try the code befo
 ```
 
 Colab / Kaggle: [`notebooks/poltergeist_v2_egitim.ipynb`](notebooks/poltergeist_v2_egitim.ipynb).
+
+### First v2 run (2026-12-20)
+
+Colab L4, `--genislik 96`, 3 seeds, GALAH + APOGEE labels. Test tables: [`results/v2/`](results/v2/)
+(`test_sonuclari.csv` all test stars, `test_sonuclari_kaynak.csv` per label source).
+
+- 34 outputs (adds [S/Fe]); 64k test stars, 27k of them GALAH (v1: 8.8k).
+- On GALAH test stars it is about level with v1: Teff 63 K (v1 65 K), logg 0.097, [Fe/H] 0.066;
+  13 outputs reach 97 % within ±0.2 (v1: 15).
+- Better on the rare elements: Eu, Rb, Ru, Sr, Mo, Zr, Sm, La, Nd, Ce (scatter 0.01–0.03 dex lower).
+  Slightly worse on O, Ti, K, Al, N (0.01–0.015 dex higher).
+- On APOGEE stars Na, V, Cr, Ti, Co are clearly worse, and their predicted σ is too small (`z_sacilma` > 1).
+  The other outputs have `z_sacilma` 0.6–0.9: σ is a little too large, on the safe side.
+- The two test sets are not the same stars, so the comparison is approximate.
 
 ## On the LichSpec site
 
