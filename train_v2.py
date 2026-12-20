@@ -229,7 +229,7 @@ def train_one(seed, D, args, out, log):
         s = torch.load(ck, map_location=dev, weights_only=False)
         model.load_state_dict(s["model"]), opt.load_state_dict(s["opt"]), sched.load_state_dict(s["sched"])
         best, wait, ep0, best_state = s["best"], s["wait"], s["epoch"] + 1, s["best_state"]
-        torch.set_rng_state(s["rng"])
+        torch.set_rng_state(s["rng"].cpu())
         log(f"[tohum {seed}] kaldigi yerden: epoch {ep0}, en iyi dogrulama {best:.4f}")
         if s.get("bitti"):
             model.load_state_dict(best_state)
