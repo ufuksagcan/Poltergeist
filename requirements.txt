@@ -9,3 +9,6 @@ requests>=2.31
 gaiaxpy
 scipy
 tqdm
+# ONNX disa aktarimi icin
+onnx
+onnxruntime

@@ -2,11 +2,11 @@
 
 <p align="center">
   Reads a star's chemistry from its Gaia spectrum: temperature, surface gravity, metallicity and 30 element abundances, each with its own uncertainty.<br>
-  One of the three models of <b><a href="https://github.com/ufuksagcan927-star/LichSpec">LichSpec</a></b>.
+  One of the three models of <b><a href="https://github.com/ufuksagcan/LichSpec">LichSpec</a></b>.
 </p>
 
 <p align="center">
-  <a href="https://ufuksagcan927-star.github.io/LichSpec/">LichSpec sky explorer</a> ·
+  <a href="https://ufuksagcan.github.io/LichSpec/">LichSpec sky explorer</a> ·
   <a href="LICENSE">MIT licence</a>
 </p>
 
@@ -14,8 +14,8 @@
 
 LichSpec takes its names from the pulsar **Lich (PSR B1257+12)**, the first star found to host planets.
 **Poltergeist** is its middle planet, PSR B1257+12 b (0.36 AU, 66 days). Its siblings are
-[Phobetor](https://github.com/ufuksagcan927-star/Phobetor) (finds and classifies objects in images) and
-[Draugr](https://github.com/ufuksagcan927-star/Draugr) (explains the results in plain language).
+[Phobetor](https://github.com/ufuksagcan/Phobetor) (finds and classifies objects in images) and
+[Draugr](https://github.com/ufuksagcan/Draugr) (explains the results in plain language).
 
 **Input:** a Gaia DR3 XP spectrum, 336–1020 nm in 2 nm steps (343 points), with its errors. Gaia measured one for
 about 220 million stars, so Poltergeist can be applied to all of them.
@@ -103,6 +103,37 @@ Output has the v1 layout plus a `kaynak` column (`galah` / `apogee`); elements a
 APOGEE adds [S/Fe]. On the shared stars APOGEE − GALAH is −24 K in T<sub>eff</sub> (scatter 64 K) and +0.006 in [Fe/H]
 (scatter 0.05), so the training code learns a per-survey offset.
 
+## v2 training
+
+`train_v2.py` trains the next version on the same data format: a deeper residual 1-D CNN with channel attention
+(`model.NetV2`, 6–16 M parameters), several label sources at once (GALAH, APOGEE: a `kaynak` column, with a learned
+offset per source; predictions are on the GALAH scale), label errors folded into the loss, noise augmentation drawn
+from each star's own `flux_error`, an ensemble of networks (`--tohum 0 1 2`), bf16 on L4/A100, and a checkpoint every
+epoch so a dropped Colab session resumes where it stopped. It writes the same test table (plus predicted σ and a
+calibration column `z_sacilma`), `model.pt` for `predict.py` and `poltergeist_v2.onnx` for the site.
+
+```
+python train_v2.py --data <out> --out runs/v2 --tohum 0 1 2 --genislik 96
+python export_onnx.py runs/v2/model.pt          # also done at the end of training
+python data/sahte_veri.py /tmp/fake 6000        # fake data to try the code before the real data is ready
+```
+
+Colab / Kaggle: [`notebooks/poltergeist_v2_egitim.ipynb`](notebooks/poltergeist_v2_egitim.ipynb).
+
+### First v2 run (2026-12-20)
+
+Colab L4, `--genislik 96`, 3 seeds, GALAH + APOGEE labels. Test tables: [`results/v2/`](results/v2/)
+(`test_sonuclari.csv` all test stars, `test_sonuclari_kaynak.csv` per label source).
+
+- 34 outputs (adds [S/Fe]); 64k test stars, 27k of them GALAH (v1: 8.8k).
+- On GALAH test stars it is about level with v1: Teff 63 K (v1 65 K), logg 0.097, [Fe/H] 0.066;
+  13 outputs reach 97 % within ±0.2 (v1: 15).
+- Better on the rare elements: Eu, Rb, Ru, Sr, Mo, Zr, Sm, La, Nd, Ce (scatter 0.01–0.03 dex lower).
+  Slightly worse on O, Ti, K, Al, N (0.01–0.015 dex higher).
+- On APOGEE stars Na, V, Cr, Ti, Co are clearly worse, and their predicted σ is too small (`z_sacilma` > 1).
+  The other outputs have `z_sacilma` 0.6–0.9: σ is a little too large, on the safe side.
+- The two test sets are not the same stars, so the comparison is approximate.
+
 ## On the LichSpec site
 
 The star card shows a preview: [M/H] turned into hydrogen / helium / metal mass fractions and the absorption lines
@@ -110,14 +141,17 @@ expected for the spectral class. Running the trained model in the browser (ONNX,
 
 ## Trained model
 
-Release [`v1`](https://github.com/ufuksagcan927-star/Poltergeist/releases/tag/v1): `poltergeist_v1.pt` (PyTorch, 6 MB),
+Release [`v1`](https://github.com/ufuksagcan/Poltergeist/releases/tag/v1): `poltergeist_v1.pt` (PyTorch, 6 MB),
 `poltergeist_v1.onnx` + `.json` (browser / onnxruntime; matches PyTorch to 4e-6) and the test table.
 
 ## Repository
 
 ```
-model.py      network
-train.py      training and test report
+model.py      networks (v1 Net, v2 NetV2)
+train.py      v1 training and test report
+train_v2.py   v2 training (ensemble, several label sources, resume)
+export_onnx.py  v2 model.pt -> ONNX
+notebooks/    Colab / Kaggle notebook for v2
 predict.py    predictions for new spectra
 data/         dataset builders (Gaia DR3 XP bulk files + GALAH DR4)
 results/      test table and training log
